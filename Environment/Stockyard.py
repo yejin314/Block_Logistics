@@ -144,8 +144,8 @@ class Stockyard(gym.Env):
         if self.clock is None and mode == 'human':
             self.clock = pygame.time.Clock()
 
-        canvas = pygame.Surface((self.window_size, self.window_size))
-        canvas.fill((255, 255, 255))
+        self.canvas = pygame.Surface((self.window_size, self.window_size))
+        self.canvas.fill((255, 255, 255))
         # [수정] 가장 큰 차원에 1칸 (출구)을 더한 크기로 픽셀 크기 계산
         max_dim = max(self.grid_row, self.grid_col + 1)  # 출구 1칸을 col에 포함
         pix_square_size = self.window_size / max_dim
@@ -159,7 +159,7 @@ class Stockyard(gym.Env):
         # 1. 장애물 (Obstacles) 그리기 (이 부분이 추가되어야 블록이 먼저 그려짐)
         for obstacle in self.obstacles:
             pygame.draw.rect(
-                canvas,
+                self.canvas,
                 obstacle_color,
                 pygame.Rect(
                     pix_square_size * obstacle['col1'],
@@ -171,7 +171,7 @@ class Stockyard(gym.Env):
 
         # 2. 목표 블록 (Target Block) 그리기
         pygame.draw.rect(
-            canvas,
+            self.canvas,
             target_block_color,
             pygame.Rect(
                 pix_square_size * self.target_block['col1'],
@@ -184,7 +184,7 @@ class Stockyard(gym.Env):
         # 3. 출구 (Exit) 그리기 (위치 및 크기 유지)
         # X 시작점: grid_col 칸의 끝 (즉, grid_col * pix_square_size)
         pygame.draw.rect(
-            canvas,
+            self.canvas,
             entrance_color,
             pygame.Rect(
                 pix_square_size * self.grid_col,  # 시작 X
@@ -197,7 +197,7 @@ class Stockyard(gym.Env):
         # 4. 격자 선 그리기 (가시성 향상을 위해 추가)
         for x in range(self.grid_col + 2):  # 격자 + 출구 선까지 그리기 위해 +2
             pygame.draw.line(
-                canvas,
+                self.canvas,
                 (0, 0, 0),
                 (pix_square_size * x, 0),
                 (pix_square_size * x, pix_square_size * self.grid_row),
@@ -205,7 +205,7 @@ class Stockyard(gym.Env):
             )
         for y in range(self.grid_row + 1):
             pygame.draw.line(
-                canvas,
+                self.canvas,
                 (0, 0, 0),
                 (0, pix_square_size * y),
                 (pix_square_size * (self.grid_col + 1), pix_square_size * y),  # 출구 너비까지
@@ -214,7 +214,7 @@ class Stockyard(gym.Env):
 
         if mode == 'human':
             while running:
-                self.window.blit(canvas, canvas.get_rect())
+                self.window.blit(self.canvas, self.canvas.get_rect())
                 pygame.event.pump()
                 pygame.display.update()
 
@@ -223,6 +223,7 @@ class Stockyard(gym.Env):
                 for event in pygame.event.get():
                     if event.type == pygame.QUIT:
                         running = False
+
 
 
     def close(self):
@@ -234,8 +235,10 @@ class Stockyard(gym.Env):
 
 if __name__ == '__main__':
     stockyard = Stockyard()
-    stockyard.reset()
-    print(f'Stockyard: {stockyard.grid_row}x{stockyard.grid_col}')
-    print('Obstacles: \n\t', stockyard.obstacles)
-    print('Target block:', stockyard.target_block)
-    stockyard.render()
+    for i in range(5):
+        stockyard.reset()
+        print(f'Stockyard: {stockyard.grid_row}x{stockyard.grid_col}')
+        print('Obstacles: \n\t', stockyard.obstacles)
+        print('Target block:', stockyard.target_block)
+        stockyard.render()
+        pygame.image.save(stockyard.canvas, f'stockyard_example1-{i}.png')
