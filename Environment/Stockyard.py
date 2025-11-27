@@ -38,30 +38,39 @@ class Stockyard(gym.Env):
     def reset(self, seed=None, return_info=False, options=None):
         super().reset(seed=seed)
 
-        self.grid_row = self.np_random.integers(low=5, high=7)
-        self.grid_col = self.np_random.integers(low=5, high=7)
-
-        # --- 1. 목표 블록 (Target Block) 설정 ---
-        target_block_row2 = self.np_random.integers(low=0, high=self.grid_row - 1)
-        target_block_col2 = self.np_random.integers(low=0, high=self.grid_col - 2)
-        target_block_row1 = self.np_random.integers(low=0, high=target_block_row2) if target_block_row2 != 0 else 0
-        target_block_col1 = self.np_random.integers(low=0, high=target_block_col2) if target_block_col2 != 0 else 0
-
-        self.target_block = {
-            'row1': target_block_row1,
-            'col1': target_block_col1,
-            'row2': target_block_row2,
-            'col2': target_block_col2,
-        }
+        self.grid_row = self.np_random.integers(low=5, high=8)
+        self.grid_col = self.np_random.integers(low=5, high=8)
 
         # --- 2. 장애물 (Obstacles) 설정 ---
         if self.occupancy_rate:
+            max_area = round(self.grid_row * self.grid_col * self.occupancy_rate)  # 전체 최대 면적
+            while True:
+                # --- 1. 목표 블록 (Target Block) 설정 ---
+                target_block_row2 = self.np_random.integers(low=0, high=self.grid_row)
+                target_block_col2 = self.np_random.integers(low=0, high=self.grid_col - 1)
+                target_block_row1 = self.np_random.integers(low=0, high=target_block_row2 + 1)
+                target_block_col1 = self.np_random.integers(low=0, high=target_block_col2 + 1)
+
+                length = np.abs(target_block_col2 - target_block_col1 + 1)
+                breadth = np.abs(target_block_row2 - target_block_row1 + 1)
+
+                area = length * breadth
+
+                if area <= max_area:
+                    break
+
+            self.target_block = {
+                'row1': target_block_row1,
+                'col1': target_block_col1,
+                'row2': target_block_row2,
+                'col2': target_block_col2,
+            }
+
             target_block_length = np.abs(self.target_block['col2'] - self.target_block['col1'] + 1)
             target_block_breadth = np.abs(self.target_block['row2'] - self.target_block['row1'] + 1)
             target_block_area = target_block_length * target_block_breadth
 
-            max_area = self.grid_row * self.grid_col * self.occupancy_rate  # 전체 최대 면적
-            remain_area = round(max_area - target_block_area)  # 채워 넣어야 하는 넓이
+            remain_area = max_area - target_block_area  # 채워 넣어야 하는 넓이
 
             self.obstacles = []
             obstacle_area_sum = 0
@@ -69,10 +78,10 @@ class Stockyard(gym.Env):
             while obstacle_area_sum < remain_area:
                 while True:
                     # 2-1. 새로운 장애물 블록의 경계 무작위 생성
-                    obstacle_row2 = self.np_random.integers(low=0, high=self.grid_row - 1)
-                    obstacle_col2 = self.np_random.integers(low=0, high=self.grid_col - 2)
-                    obstacle_row1 = self.np_random.integers(low=0, high=obstacle_row2) if obstacle_row2 != 0 else 0
-                    obstacle_col1 = self.np_random.integers(low=0, high=obstacle_col2) if obstacle_col2 != 0 else 0
+                    obstacle_row2 = self.np_random.integers(low=0, high=self.grid_row)
+                    obstacle_col2 = self.np_random.integers(low=0, high=self.grid_col - 1)
+                    obstacle_row1 = self.np_random.integers(low=0, high=obstacle_row2 + 1)
+                    obstacle_col1 = self.np_random.integers(low=0, high=obstacle_col2 + 1)
 
                     new_obstacle = {
                         'row1': obstacle_row1,
@@ -110,16 +119,16 @@ class Stockyard(gym.Env):
                 obstacle_length = np.abs(obstacle['col2'] - obstacle['col1'] + 1)
                 obstacle_breadth = np.abs(obstacle['row2'] - obstacle['row1'] + 1)
                 obstacle_area = obstacle_length * obstacle_breadth
+                # obstacle_area_sum += obstacle_area
+                # self.obstacles.append(obstacle)
 
                 # 최대 면적을 초과할 경우를 대비하여 여기서 면적 검사
-                if (obstacle_area_sum + obstacle_area) <= max_area:
+                if (obstacle_area_sum + obstacle_area + target_block_area) <= max_area:
                     obstacle_area_sum += obstacle_area
                     self.obstacles.append(obstacle)
                 # else: (최대 면적을 초과하면 해당 블록은 추가하지 않고 다시 시도)
 
-        # 3. 면적 조정 (기존 로직에서 필요 없어진 부분 제거)
-        # 면적을 초과하는 블록은 2-6에서 이미 추가하지 않았으므로 불필요
-        # 기존 코드의 surplus_area 계산 및 pop() 로직은 삭제합니다.
+
 
         observation = self._get_obs()
 
@@ -240,5 +249,6 @@ if __name__ == '__main__':
         print(f'Stockyard: {stockyard.grid_row}x{stockyard.grid_col}')
         print('Obstacles: \n\t', stockyard.obstacles)
         print('Target block:', stockyard.target_block)
+        print()
         stockyard.render()
         pygame.image.save(stockyard.canvas, f'stockyard_example1-{i}.png')
