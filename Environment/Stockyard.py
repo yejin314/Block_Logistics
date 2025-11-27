@@ -129,7 +129,6 @@ class Stockyard(gym.Env):
                 # else: (최대 면적을 초과하면 해당 블록은 추가하지 않고 다시 시도)
 
 
-
         observation = self._get_obs()
 
         return observation
@@ -145,7 +144,7 @@ class Stockyard(gym.Env):
         return observation
 
 
-    def render(self, mode='human'):
+    def render(self, mode='human', running = True):
         if self.window is None and mode == 'human':
             pygame.init()
             pygame.display.init()
@@ -158,8 +157,6 @@ class Stockyard(gym.Env):
         # [수정] 가장 큰 차원에 1칸 (출구)을 더한 크기로 픽셀 크기 계산
         max_dim = max(self.grid_row, self.grid_col + 1)  # 출구 1칸을 col에 포함
         pix_square_size = self.window_size / max_dim
-
-        running = True
 
         entrance_color = (251, 229, 214)
         target_block_color = (255, 192, 0)
@@ -251,4 +248,4 @@ if __name__ == '__main__':
         print('Target block:', stockyard.target_block)
         print()
         stockyard.render()
-        pygame.image.save(stockyard.canvas, f'stockyard_example1-{i}.png')
+        # pygame.image.save(stockyard.canvas, f'stockyard_example1-{i}.png')
