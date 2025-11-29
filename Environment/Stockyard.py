@@ -8,26 +8,17 @@ class Stockyard(gym.Env):
     metadata = {'render.modes': ['human', 'rgb_array'], 'render_fps': 4}
 
     def __init__(self,
-                 grid_row=5,      # 적치장 행
-                 grid_col=6,
-                 occupancy_rate=0.3):       # 점유율
-        self.grid_row = grid_row
-        self.grid_col = grid_col
-
-        self.occupancy_rate = occupancy_rate
-
-
-        self.observation_space = spaces.Box(low=0, high=1,
-                                            shape=(2, self.grid_row, self.grid_col),
-                                            dtype=np.float32)
+                 occupancy_rate=0.3):
 
         self.action_space = spaces.Discrete(4)
         self.action_direction = {
-            0: np.array([0, 1]),        # 상
-            1: np.array([0, -1]),       # 하
-            2: np.array([-1, 0]),       # 좌
-            3: np.array([1, 0]),        # 우
+            0: (0, -1),        # 상
+            1: (0, 1),       # 하
+            2: (-1, 0),       # 좌
+            3: (1, 0),        # 우
         }
+
+        self.occupancy_rate = occupancy_rate
 
         # pygame 렌더링
         self.window = None
@@ -129,19 +120,90 @@ class Stockyard(gym.Env):
                 # else: (최대 면적을 초과하면 해당 블록은 추가하지 않고 다시 시도)
 
 
-        observation = self._get_obs()
+        self.observation = self._get_obs()
 
-        return observation
+        return self.observation
 
 
     def _get_obs(self):
-        observation = np.zeros(shape=(2, self.grid_row, self.grid_col),
-                                            dtype=np.float32)
-        observation[0, self.target_block['row1']:self.target_block['row2'] + 1, self.target_block['col1']:self.target_block['col2'] + 1] = 1
-        for obstacle in self.obstacles:
-            observation[1, obstacle['row1']:obstacle['row2'] + 1, obstacle['col1']:obstacle['col2'] + 1] = 1
 
-        return observation
+        obs = np.zeros(shape=(2, self.grid_row, self.grid_col),
+                                            dtype=np.float32)
+        obs[0, self.target_block['row1']:self.target_block['row2'] + 1, self.target_block['col1']:self.target_block['col2'] + 1] = 1
+        for obstacle in self.obstacles:
+            obs[1, obstacle['row1']:obstacle['row2'] + 1, obstacle['col1']:obstacle['col2'] + 1] = 1
+
+        return obs
+
+    def step(self, action):
+        # 1. 이동 방향 설정
+        dr, dc = self.action_direction[action]
+
+        reward = -0.1
+        done = False
+
+        # 현재 목표 블록 경계
+        r1, c1 = self.target_block['row1'], self.target_block['col1']
+        r2, c2 = self.target_block['row2'], self.target_block['col2']
+
+        # 다음 위치 계산
+        next_r1, next_c1 = r1 + dr, c1 + dc
+        next_r2, next_c2 = r2 + dr, c2 + dc
+
+        # 1. 성공 조건 검사: 목표 블록이 출구 열(self.grid_col)에 진입하는 경우
+        is_success = (next_c2 == self.grid_col)
+
+        # 2. 벽 충돌 검사: 상, 하, 좌 경계를 벗어나거나 출구를 완전히 넘어선 경우
+        is_hit_wall = (
+                next_r1 < 0 or
+                next_r2 >= self.grid_row or
+                next_c1 < 0
+        )
+
+        # 3. 장애물 충돌 검사
+        can_move = True
+        if not is_success and not is_hit_wall:
+            # 작업 공간 내에서 이동할 때만 장애물 검사
+            current_obs = self._get_obs()
+            obstacle_map = current_obs[1]
+
+            if dr > 0:
+                if np.any(obstacle_map[next_r2, next_c1:next_c2 + 1]): can_move = False
+            elif dr < 0:
+                if np.any(obstacle_map[next_r1, next_c1:next_c2 + 1]): can_move = False
+            elif dc > 0:
+                if np.any(obstacle_map[next_r1:next_r2 + 1, next_c2]): can_move = False
+            elif dc < 0:
+                if np.any(obstacle_map[next_r1:next_r2 + 1, next_c1]): can_move = False
+
+        # 4. 상태 업데이트
+        if is_hit_wall or not can_move:
+            # 충돌 발생: 이동하지 않고 벌점 부여
+            reward = -1.0
+
+        elif is_success:
+            # 성공적으로 출구에 도달
+            reward = 10.0
+            done = True
+            # 목표 블록 위치를 출구로 업데이트
+            self.target_block['row1'] = next_r1
+            self.target_block['col1'] = next_c1
+            self.target_block['row2'] = next_r2
+            self.target_block['col2'] = next_c2
+
+        else:
+            # 유효한 이동 (작업 공간 내)
+            self.target_block['row1'] = next_r1
+            self.target_block['col1'] = next_c1
+            self.target_block['row2'] = next_r2
+            self.target_block['col2'] = next_c2
+            # reward = -0.1 유지
+
+        # 5. Observation 갱신 및 반환
+        observation = self._get_obs()
+        info = {}
+
+        return observation, reward, done, info
 
 
     def render(self, mode='human', running = True):
@@ -153,7 +215,9 @@ class Stockyard(gym.Env):
             self.clock = pygame.time.Clock()
 
         self.canvas = pygame.Surface((self.window_size, self.window_size))
+
         self.canvas.fill((255, 255, 255))
+
         # [수정] 가장 큰 차원에 1칸 (출구)을 더한 크기로 픽셀 크기 계산
         max_dim = max(self.grid_row, self.grid_col + 1)  # 출구 1칸을 col에 포함
         pix_square_size = self.window_size / max_dim
@@ -164,16 +228,18 @@ class Stockyard(gym.Env):
 
         borderradius = 18
 
+        padding = int(pix_square_size * 0.1)
+
         # 1. 장애물 (Obstacles) 그리기 (이 부분이 추가되어야 블록이 먼저 그려짐)
         for obstacle in self.obstacles:
             pygame.draw.rect(
                 self.canvas,
                 obstacle_color,
                 pygame.Rect(
-                    pix_square_size * obstacle['col1'],
-                    pix_square_size * obstacle['row1'],
-                    pix_square_size * (obstacle['col2'] - obstacle['col1'] + 1),
-                    pix_square_size * (obstacle['row2'] - obstacle['row1'] + 1)
+                    pix_square_size * obstacle['col1'] + padding,
+                    pix_square_size * obstacle['row1'] + padding,
+                    pix_square_size * (obstacle['col2'] - obstacle['col1'] + 1) - 2 * padding,
+                    pix_square_size * (obstacle['row2'] - obstacle['row1'] + 1) - 2 * padding
                 ),
                 border_radius=borderradius
             )
@@ -183,10 +249,10 @@ class Stockyard(gym.Env):
             self.canvas,
             target_block_color,
             pygame.Rect(
-                pix_square_size * self.target_block['col1'],
-                pix_square_size * self.target_block['row1'],
-                pix_square_size * (self.target_block['col2'] - self.target_block['col1'] + 1),
-                pix_square_size * (self.target_block['row2'] - self.target_block['row1'] + 1)
+                pix_square_size * self.target_block['col1'] + padding,
+                pix_square_size * self.target_block['row1'] + padding,
+                pix_square_size * (self.target_block['col2'] - self.target_block['col1'] + 1) - 2 * padding,
+                pix_square_size * (self.target_block['row2'] - self.target_block['row1'] + 1) - 2 * padding
             ),
             border_radius=borderradius
         )
@@ -212,7 +278,7 @@ class Stockyard(gym.Env):
                     (0, 0, 0),
                     (pix_square_size * x, 0),
                     (pix_square_size * x, pix_square_size * self.grid_row),
-                    width=5,
+                    width=10,
                 )
             else:
                 pygame.draw.line(
@@ -229,7 +295,7 @@ class Stockyard(gym.Env):
                     (0, 0, 0),
                     (0, pix_square_size * y),
                     (pix_square_size * (self.grid_col + 1), pix_square_size * y),  # 출구 너비까지
-                    width=5,
+                    width=10,
                 )
 
             else:
@@ -254,6 +320,9 @@ class Stockyard(gym.Env):
                         running = False
 
 
+    def _make_ui(self):
+        pass
+
 
     def close(self):
         if self.window is not None:
@@ -276,13 +345,26 @@ if __name__ == '__main__':
     os.makedirs(output_dir, exist_ok=True)
     for occupancy in [0.3, 0.5, 0.7]:
         stockyard = Stockyard(occupancy_rate=occupancy)
+        stockyard.reset()
+
+        print(f'Stockyard: {stockyard.grid_row}x{stockyard.grid_col}')
+        print('Obstacles: \n\t', stockyard.obstacles)
+        print('Target block:', stockyard.target_block)
+        print()
+
+        stockyard.render()
         for i in range(5):
-            stockyard.reset()
-            print(f'Stockyard: {stockyard.grid_row}x{stockyard.grid_col}')
-            print('Obstacles: \n\t', stockyard.obstacles)
-            print('Target block:', stockyard.target_block)
-            print()
+            action = np.random.choice([0, 1, 2, 3])
+            print('Action:', action)
+
+            observation, reward, done, info = stockyard.step(action)
+            print('Stockyard observation:\n\t', observation)
+
             stockyard.render()
-            image_name = f'stockyard_example_{occupancy * 100}%-{i}.png'
-            output_path = os.path.join(output_dir, image_name)
-            pygame.image.save(stockyard.canvas, output_path)
+            if done:
+                print('Stockyard path:', reward)
+                break
+            # image_name = f'stockyard_example_2-{occupancy * 100}%-{i}.png'
+            # output_path = os.path.join(output_dir, image_name)
+            # # pygame.image.save(stockyard.canvas, output_path)
+
