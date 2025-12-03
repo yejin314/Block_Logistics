@@ -230,48 +230,8 @@ class Stockyard(gym.Env):
 
         padding = int(pix_square_size * 0.1)
 
-        # 1. 장애물 (Obstacles) 그리기 (이 부분이 추가되어야 블록이 먼저 그려짐)
-        for obstacle in self.obstacles:
-            pygame.draw.rect(
-                self.canvas,
-                obstacle_color,
-                pygame.Rect(
-                    pix_square_size * obstacle['col1'] + padding,
-                    pix_square_size * obstacle['row1'] + padding,
-                    pix_square_size * (obstacle['col2'] - obstacle['col1'] + 1) - 2 * padding,
-                    pix_square_size * (obstacle['row2'] - obstacle['row1'] + 1) - 2 * padding
-                ),
-                border_radius=borderradius
-            )
-
-        # 2. 목표 블록 (Target Block) 그리기
-        pygame.draw.rect(
-            self.canvas,
-            target_block_color,
-            pygame.Rect(
-                pix_square_size * self.target_block['col1'] + padding,
-                pix_square_size * self.target_block['row1'] + padding,
-                pix_square_size * (self.target_block['col2'] - self.target_block['col1'] + 1) - 2 * padding,
-                pix_square_size * (self.target_block['row2'] - self.target_block['row1'] + 1) - 2 * padding
-            ),
-            border_radius=borderradius
-        )
-
-        # 3. 출구 (Exit) 그리기 (위치 및 크기 유지)
-        # X 시작점: grid_col 칸의 끝 (즉, grid_col * pix_square_size)
-        pygame.draw.rect(
-            self.canvas,
-            entrance_color,
-            pygame.Rect(
-                pix_square_size * self.grid_col,  # 시작 X
-                0,
-                pix_square_size,  # 너비 (1칸)
-                pix_square_size * self.grid_row  # 높이 (grid_row 칸)
-            )
-        )
-
-        # 4. 격자 선 그리기 (가시성 향상을 위해 추가)
-        for x in range(self.grid_col + 2):  # 격자 + 출구 선까지 그리기 위해 +2
+        # 1. 적치장 격자 선 그리기 (가시성 향상을 위해 추가)
+        for x in range(self.grid_col + 2):
             if x == 0:
                 pygame.draw.line(
                     self.canvas,
@@ -307,6 +267,70 @@ class Stockyard(gym.Env):
                     width=1,
                 )
 
+        # 3. 출구 (Exit) 그리기 (위치 및 크기 유지)
+        # X 시작점: grid_col 칸의 끝 (즉, grid_col * pix_square_size)
+        pygame.draw.rect(
+            self.canvas,
+            entrance_color,
+            pygame.Rect(
+                pix_square_size * self.grid_col,  # 시작 X
+                0,
+                pix_square_size,  # 너비 (1칸)
+                pix_square_size * self.grid_row  # 높이 (grid_row 칸)
+            )
+        )
+
+        # 4. 출구를 위한 격자 그리기
+        for y in range(self.grid_row + 1):
+            if y == 0 or y == self.grid_row:
+                pygame.draw.line(
+                    self.canvas,
+                    (0, 0, 0),
+                    (0, pix_square_size * y),
+                    (pix_square_size * (self.grid_col + 1), pix_square_size * y),  # 출구 너비까지
+                    width=10,
+                )
+
+            else:
+                pygame.draw.line(
+                    self.canvas,
+                    (0, 0, 0),
+                    (0, pix_square_size * y),
+                    (pix_square_size * (self.grid_col + 1), pix_square_size * y),  # 출구 너비까지
+                    width=1,
+                )
+
+        # 1. 장애물 (Obstacles) 그리기 (이 부분이 추가되어야 블록이 먼저 그려짐)
+        for obstacle in self.obstacles:
+            pygame.draw.rect(
+                self.canvas,
+                obstacle_color,
+                pygame.Rect(
+                    pix_square_size * obstacle['col1'] + padding,
+                    pix_square_size * obstacle['row1'] + padding,
+                    pix_square_size * (obstacle['col2'] - obstacle['col1'] + 1) - 2 * padding,
+                    pix_square_size * (obstacle['row2'] - obstacle['row1'] + 1) - 2 * padding
+                ),
+                border_radius=borderradius
+            )
+
+        # 2. 목표 블록 (Target Block) 그리기
+        pygame.draw.rect(
+            self.canvas,
+            target_block_color,
+            pygame.Rect(
+                pix_square_size * self.target_block['col1'] + padding,
+                pix_square_size * self.target_block['row1'] + padding,
+                pix_square_size * (self.target_block['col2'] - self.target_block['col1'] + 1) - 2 * padding,
+                pix_square_size * (self.target_block['row2'] - self.target_block['row1'] + 1) - 2 * padding
+            ),
+            border_radius=borderradius
+        )
+
+
+
+
+
         if mode == 'human':
             while running:
                 self.window.blit(self.canvas, self.canvas.get_rect())
@@ -332,39 +356,19 @@ class Stockyard(gym.Env):
 
 
 if __name__ == '__main__':
-    # stockyard = Stockyard()
-    # for i in range(5):
-    #     stockyard.reset()
-    #     print(f'Stockyard: {stockyard.grid_row}x{stockyard.grid_col}')
-    #     print('Obstacles: \n\t', stockyard.obstacles)
-    #     print('Target block:', stockyard.target_block)
-    #     print()
-    #     stockyard.render()
-        # pygame.image.save(stockyard.canvas, f'stockyard_example1-{i}.png')
     output_dir = '../Stockyard_example'
     os.makedirs(output_dir, exist_ok=True)
     for occupancy in [0.3, 0.5, 0.7]:
         stockyard = Stockyard(occupancy_rate=occupancy)
-        stockyard.reset()
 
-        print(f'Stockyard: {stockyard.grid_row}x{stockyard.grid_col}')
-        print('Obstacles: \n\t', stockyard.obstacles)
-        print('Target block:', stockyard.target_block)
-        print()
-
-        stockyard.render()
         for i in range(5):
-            action = np.random.choice([0, 1, 2, 3])
-            print('Action:', action)
-
-            observation, reward, done, info = stockyard.step(action)
-            print('Stockyard observation:\n\t', observation)
+            stockyard.reset()
+            print(f'Stockyard: {stockyard.grid_row}x{stockyard.grid_col}')
+            print('Obstacles: \n\t', stockyard.obstacles)
+            print('Target block:', stockyard.target_block)
+            print()
 
             stockyard.render()
-            if done:
-                print('Stockyard path:', reward)
-                break
-            # image_name = f'stockyard_example_2-{occupancy * 100}%-{i}.png'
-            # output_path = os.path.join(output_dir, image_name)
-            # # pygame.image.save(stockyard.canvas, output_path)
-
+            image_name = f'stockyard_example_3-{occupancy * 100}%-{i}.png'
+            output_path = os.path.join(output_dir, image_name)
+            pygame.image.save(stockyard.canvas, output_path)
