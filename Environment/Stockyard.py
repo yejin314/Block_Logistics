@@ -220,20 +220,34 @@ class Stockyard(gym.Env):
         canvas_width = int(pix_square_size * (self.grid_col + 1))
         canvas_height = int(pix_square_size * self.grid_row)
 
-        if self.window is None and mode == 'human':
-            pygame.init()
-            pygame.display.init()
-            self.window = pygame.display.set_mode((self.window_size, self.window_size))
-        if self.clock is None and mode == 'human':
-            self.clock = pygame.time.Clock()
+        if mode == 'human':
+            if self.window is None:
+                pygame.init()
+
+                self.window = pygame.display.set_mode((canvas_width, canvas_height))
+            else:
+                # [중요] 만약 grid_row/col이 가변적이라면 창 크기를 매번 맞춰줍니다.
+                if self.window.get_size() != (canvas_width, canvas_height):
+                    self.window = pygame.display.set_mode((canvas_width, canvas_height))
+
+
+            if self.clock is None:
+                self.clock = pygame.time.Clock()
 
         self.canvas = pygame.Surface((canvas_width, canvas_height))
 
         self.canvas.fill((255, 255, 255))
 
-        entrance_color = (251, 229, 214)
-        target_block_color = (255, 192, 0)
-        obstacle_color = (118, 113, 113)
+        # entrance_color = (251, 229, 214)
+        # target_block_color = (255, 192, 0)
+        # obstacle_color = (118, 113, 113)
+
+        # 추천 색상
+        entrance_color = (229, 232, 232)
+        target_block_color = (244, 208, 63)
+        obstacle_color = (128, 139, 148)
+        line_color = (213, 219, 221)
+        wall_color = (44, 62, 80)
 
         borderradius = 15
 
@@ -244,7 +258,7 @@ class Stockyard(gym.Env):
             if x == 0:
                 pygame.draw.line(
                     self.canvas,
-                    (0, 0, 0),
+                    wall_color,
                     (pix_square_size * x, 0),
                     (pix_square_size * x, pix_square_size * self.grid_row),
                     width=10,
@@ -252,7 +266,7 @@ class Stockyard(gym.Env):
             else:
                 pygame.draw.line(
                     self.canvas,
-                    (0, 0, 0),
+                    line_color,
                     (pix_square_size * x, 0),
                     (pix_square_size * x, pix_square_size * self.grid_row),
                     width=1,
@@ -261,7 +275,7 @@ class Stockyard(gym.Env):
             if y == 0 or y == self.grid_row:
                 pygame.draw.line(
                     self.canvas,
-                    (0, 0, 0),
+                    wall_color,
                     (0, pix_square_size * y),
                     (pix_square_size * (self.grid_col + 1), pix_square_size * y),  # 출구 너비까지
                     width=10,
@@ -270,7 +284,7 @@ class Stockyard(gym.Env):
             else:
                 pygame.draw.line(
                     self.canvas,
-                    (0, 0, 0),
+                    line_color,
                     (0, pix_square_size * y),
                     (pix_square_size * (self.grid_col + 1), pix_square_size * y),  # 출구 너비까지
                     width=1,
@@ -294,7 +308,7 @@ class Stockyard(gym.Env):
             if y == 0 or y == self.grid_row:
                 pygame.draw.line(
                     self.canvas,
-                    (0, 0, 0),
+                    line_color,
                     (0, pix_square_size * y),
                     (pix_square_size * (self.grid_col + 1), pix_square_size * y),  # 출구 너비까지
                     width=10,
@@ -303,7 +317,7 @@ class Stockyard(gym.Env):
             else:
                 pygame.draw.line(
                     self.canvas,
-                    (0, 0, 0),
+                    line_color,
                     (0, pix_square_size * y),
                     (pix_square_size * (self.grid_col + 1), pix_square_size * y),  # 출구 너비까지
                     width=1,
@@ -336,23 +350,21 @@ class Stockyard(gym.Env):
             border_radius=borderradius
         )
 
-
         if mode == 'human':
-            while running:
-                self.window.blit(self.canvas, self.canvas.get_rect())
-                pygame.event.pump()
-                pygame.display.update()
+            self.window.blit(self.canvas, self.canvas.get_rect())
+            pygame.display.flip()
 
-                self.clock.tick(self.metadata['render_fps'])
-
+            # 창을 닫을 때까지 대기하는 루프
+            waiting = True
+            while waiting:
                 for event in pygame.event.get():
                     if event.type == pygame.QUIT:
-                        running = False
-
+                        # 창 닫기 버튼을 누르면 루프를 종료하고 함수를 빠져나감
+                        waiting = False
+                self.clock.tick(60)
 
     def _make_ui(self):
         pass
-
 
     def close(self):
         if self.window is not None:
@@ -376,6 +388,6 @@ if __name__ == '__main__':
             print()
 
             stockyard.render()
-            image_name = f'stockyard_example_4-{occupancy * 100}%-{i}.png'
+            image_name = f'stockyard_example_4.1-{occupancy * 100}%-{i}.png'
             output_path = os.path.join(output_dir, image_name)
             pygame.image.save(stockyard.canvas, output_path)
