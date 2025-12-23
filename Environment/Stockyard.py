@@ -3,6 +3,9 @@ import gym
 from gym import spaces
 import pygame
 import os
+import torch
+import imageio
+
 
 class Stockyard(gym.Env):
     metadata = {'render.modes': ['human', 'rgb_array'], 'render_fps': 4}
@@ -207,6 +210,16 @@ class Stockyard(gym.Env):
 
 
     def render(self, mode='human', running = True):
+        # [수정] 가장 큰 차원에 1칸 (출구)을 더한 크기로 픽셀 크기 계산
+        max_dim = max(self.grid_row, self.grid_col + 1)  # 출구 1칸을 col에 포함
+        # pix_square_size = self.window_size / max_dim
+        pix_square_size = 60
+
+        # 2. 격자 크기에 따른 실제 필요한 너비와 높이 계산
+        # (grid_col + 1은 출구 영역 포함)
+        canvas_width = int(pix_square_size * (self.grid_col + 1))
+        canvas_height = int(pix_square_size * self.grid_row)
+
         if self.window is None and mode == 'human':
             pygame.init()
             pygame.display.init()
@@ -214,19 +227,15 @@ class Stockyard(gym.Env):
         if self.clock is None and mode == 'human':
             self.clock = pygame.time.Clock()
 
-        self.canvas = pygame.Surface((self.window_size, self.window_size))
+        self.canvas = pygame.Surface((canvas_width, canvas_height))
 
         self.canvas.fill((255, 255, 255))
-
-        # [수정] 가장 큰 차원에 1칸 (출구)을 더한 크기로 픽셀 크기 계산
-        max_dim = max(self.grid_row, self.grid_col + 1)  # 출구 1칸을 col에 포함
-        pix_square_size = self.window_size / max_dim
 
         entrance_color = (251, 229, 214)
         target_block_color = (255, 192, 0)
         obstacle_color = (118, 113, 113)
 
-        borderradius = 18
+        borderradius = 15
 
         padding = int(pix_square_size * 0.1)
 
@@ -328,9 +337,6 @@ class Stockyard(gym.Env):
         )
 
 
-
-
-
         if mode == 'human':
             while running:
                 self.window.blit(self.canvas, self.canvas.get_rect())
@@ -358,6 +364,7 @@ class Stockyard(gym.Env):
 if __name__ == '__main__':
     output_dir = '../Stockyard_example'
     os.makedirs(output_dir, exist_ok=True)
+
     for occupancy in [0.3, 0.5, 0.7]:
         stockyard = Stockyard(occupancy_rate=occupancy)
 
@@ -369,6 +376,6 @@ if __name__ == '__main__':
             print()
 
             stockyard.render()
-            image_name = f'stockyard_example_3-{occupancy * 100}%-{i}.png'
+            image_name = f'stockyard_example_4-{occupancy * 100}%-{i}.png'
             output_path = os.path.join(output_dir, image_name)
             pygame.image.save(stockyard.canvas, output_path)
