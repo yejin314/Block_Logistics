@@ -6,9 +6,11 @@ from make_data import *
 from ortools.linear_solver import pywraplp
 import matplotlib.pyplot as plt
 
-def build_pslap_mathematical(m, n, workload_capacity, test_period, stay_min, stay_max):
+import os
+
+def build_pslap_mathematical(m, n, min_workload_capacity, max_workload_capacity, test_period, stay_min, stay_max):
     # 데이터 생성
-    df_block = make_block(m, n, workload_capacity, test_period, stay_min, stay_max)
+    df_block = make_block(m, n, min_workload_capacity, max_workload_capacity, test_period, stay_min, stay_max)
 
     # 솔버 정의
     solver = pywraplp.Solver.CreateSolver('CBC')
@@ -83,7 +85,8 @@ def build_pslap_mathematical(m, n, workload_capacity, test_period, stay_min, sta
         S_i = S[i]
         F_i = F[i]
         for j in range(len(J)):
-            for storage_time in range(S_i + 1, F_i):
+            end_time = min(F_i, test_period)
+            for storage_time in range(S_i + 1, end_time):
                 ct_5 = solver.Constraint(0, INF)
                 ct_5.SetCoefficient(Y[j, storage_time], 1)
                 ct_5.SetCoefficient(X[i, j, S_i], -1)
@@ -92,10 +95,11 @@ def build_pslap_mathematical(m, n, workload_capacity, test_period, stay_min, sta
     for i in I:
         S_i = S[i]
         F_i = F[i]
-        for j in range(len(J)):
-            ct_6 = solver.Constraint(0, 0)
-            ct_6.SetCoefficient(X[i, j, S_i], -1)
-            ct_6.SetCoefficient(X[i, j, F_i], 1)
+        if F_i < test_period:
+            for j in range(len(J)):
+                ct_6 = solver.Constraint(0, 0)
+                ct_6.SetCoefficient(X[i, j, S_i], -1)
+                ct_6.SetCoefficient(X[i, j, F_i], 1)
 
     # 목적함수
     Z = {}
@@ -157,7 +161,7 @@ def build_pslap_mathematical(m, n, workload_capacity, test_period, stay_min, sta
                 # (블록번호, 위치, 입고시간, 출고시간) 저장
                 assign.append((i, j, S_i, F_i))
 
-    return assign
+    return assign, df_block
 
 
 def access_path(j, m):
@@ -207,13 +211,41 @@ def assign_stockyard(assign_result, m, n, t):
     return df_storage
 
 
+def save_assign_result(assign_result, m, n):
+    column = ['Block', 'Location_row', 'Location_col', 'Inbound time', 'Outbound time']
+    df_result = []
+
+    J = {}  # 위치 좌표 인덱스
+    for j in range(m * n):
+        col = j // m
+        row = j % m
+        J[j] = (row, col)
+
+    for result in assign_result:
+        block_id = result[0]
+        location_row = J[result[1]][0]
+        location_col = J[result[1]][1]
+        inbound_time = result[2]
+        outbound_time = result[3]
+
+        df_result.append([block_id, location_row, location_col, inbound_time, outbound_time])
+
+    df_result = pd.DataFrame(df_result, columns=column)
+
+    return df_result
 
 
 if __name__ == '__main__':
-    m = 4
-    n = 5
+    m = 5
+    n = 10
 
-    assign = build_pslap_mathematical(m, n, 0.75, 10, 1, 5)
+    block_path = f'blocks_{m}x{n}_1.xlsx'
+    result_path = f'blocks_{m}x{n}_1_mip.xlsx'
+    storage_path = f'blocks_{m}x{n}_1_storage.xlsx'
+
+    assign, df_block = build_pslap_mathematical(m, n, 0.7, 0.9, 10, 1, 7)
+
+    df_block.to_excel(block_path)
 
     print("\n--- [ 최적 보관 위치 할당 결과 ] ---")
     for result in assign:
@@ -223,8 +255,15 @@ if __name__ == '__main__':
         out_t = result[3]
         print(f'Block {block_id:>2} | 위치: {loc} | 체류기간: Time {in_t} ~ {out_t}')
 
-    for t in range(10):
-        df_storage = assign_stockyard(assign, m, n, t)
-        print(f't = {t}')
-        print(df_storage)
-        print()
+    df_result = save_assign_result(assign, m, n)
+    df_result.to_excel(result_path, index=False)
+
+    print()
+
+    with pd.ExcelWriter(storage_path, engine='openpyxl') as writer:
+        for t in range(10):
+            df_storage = assign_stockyard(assign, m, n, t)
+            print(f't = {t}')
+            print(df_storage)
+            print()
+            df_storage.to_excel(writer, sheet_name=f'assignment_{t}')
